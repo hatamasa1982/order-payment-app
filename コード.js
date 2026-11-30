@@ -1,0 +1,342 @@
+/**
+ * 発注・支払管理 Webアプリ バックエンド (Google Apps Script)
+ * - スプレッドシートへのデータ保存・取得・ワンクリックステータス切替
+ * - スマホ等からURLを直接開いた際のWebアプリ画面（index.html）配信
+ */
+
+// スプレッドシート定義（初期データはシート作成済みのためコード内には保持しない）
+const CONFIG = {
+  SPREADSHEET_ID: '1FkrfLQze8q10woYryjC4BN7aNPupwvtTTg42XhIY6ug',
+  SHEET_NAME: '発注・支払一覧',
+  HEADERS: [
+    'No',
+    '発注先',
+    '発注内容',
+    '発注金額',
+    '発注日',
+    '納品日',
+    '支払日',
+    '請求書受取',
+    '経理共有',
+    '顧客請求書発行',
+    '備考',
+  ],
+};
+
+/**
+ * ① GETリクエストハンドラー
+ * - パラメータに action がある場合は JSON API として応答（ローカル index.html 等からの通信用）
+ * - パラメータがない場合は index.html をWebページとして表示（スマホ等からのURLアクセス用）
+ */
+function doGet(e) {
+  try {
+    const hasAction = e && e.parameter && e.parameter.action;
+    if (!hasAction) {
+      return HtmlService.createHtmlOutputFromFile('index')
+        .setTitle('発注・支払管理')
+        .addMetaTag('viewport', 'width=device-width, initial-scale=1.0')
+        .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+    }
+
+    const action = e.parameter.action;
+    let payload = {};
+    if (e.parameter.payload) {
+      try {
+        payload = JSON.parse(e.parameter.payload);
+      } catch (err) {
+        payload = {};
+      }
+    } else {
+      payload = { ...e.parameter };
+    }
+
+    const result = handleApiAction_(action, payload);
+    return ContentService.createTextOutput(JSON.stringify({ success: true, data: result }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.message || String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+/**
+ * ② POSTリクエストハンドラー（データの追加・編集・ステータス更新・削除）
+ */
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      throw new Error('リクエストボディが空です');
+    }
+    const body = JSON.parse(e.postData.contents);
+    const action = body.action || 'get';
+    const payload = body.payload || body;
+    const result = handleApiAction_(action, payload);
+
+    return ContentService.createTextOutput(JSON.stringify({ success: true, data: result }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.message || String(err) }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+/**
+ * ③ HtmlService（スマホURL表示時）の google.script.run から直接呼び出す用のラッパー関数
+ */
+function callGasApi(action, payload) {
+  const result = handleApiAction_(action, payload || {});
+  return { success: true, data: result };
+}
+
+/**
+ * APIアクション共通ディスパッチャー（パスワード認証付き）
+ */
+function handleApiAction_(action, payload) {
+  payload = payload || {};
+  if (action === 'ping') {
+    return { status: 'ok', message: '発注・支払管理APIに接続できました。' };
+  }
+
+  // スクリプトプロパティに保存されたパスワードと照合
+  const expectedPassword = PropertiesService.getScriptProperties().getProperty('APP_PASSWORD');
+  if (expectedPassword) {
+    const provided = String(payload.password || '');
+    if (provided !== expectedPassword) {
+      throw new Error('AUTH_ERROR: パスワードが正しくありません');
+    }
+  }
+
+  if (action === 'get') {
+    return getOrdersData_();
+  }
+
+  // 更新系処理は排他ロックを取得して競合を防止
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    if (action === 'toggleStatus') {
+      return toggleOrderStatus_(payload);
+    } else if (action === 'save' || action === 'upsert') {
+      return saveOrderItem_(payload.item || payload);
+    } else if (action === 'delete') {
+      return deleteOrderItem_(payload.no);
+    } else {
+      throw new Error('未定義のアクションです: ' + action);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * シートを取得し、まだ初期化されていなければヘッダーと初期データ7件を投入する
+ */
+function getOrInitOrderSheet_() {
+  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  let sheet = ss.getSheetByName(CONFIG.SHEET_NAME);
+
+  if (!sheet) {
+    const firstSheet = ss.getSheets()[0];
+    if (firstSheet && firstSheet.getLastRow() <= 1) {
+      firstSheet.setName(CONFIG.SHEET_NAME);
+      sheet = firstSheet;
+    } else {
+      sheet = ss.insertSheet(CONFIG.SHEET_NAME, 0);
+    }
+  }
+
+  // 1行目がまだ空なら、ヘッダーのみ投入する
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, CONFIG.HEADERS.length)
+      .setValues([CONFIG.HEADERS])
+      .setFontWeight('bold')
+      .setBackground('#e8f5e9')
+      .setHorizontalAlignment('center');
+
+    sheet.setFrozenRows(1);
+  }
+
+  return { ss, sheet };
+}
+
+/**
+ * シート全体の罫線や表示形式を整える
+ */
+function formatSheetStyle_(sheet, lastRow) {
+  if (lastRow < 2) return;
+  const numRows = lastRow - 1;
+
+  // 罫線
+  sheet.getRange(1, 1, lastRow, CONFIG.HEADERS.length)
+    .setBorder(true, true, true, true, true, true, '#d1d5db', SpreadsheetApp.BorderStyle.SOLID);
+
+  // 列ごとの配置・書式
+  sheet.getRange(2, 1, numRows, 1).setHorizontalAlignment('right'); // No
+  sheet.getRange(2, 4, numRows, 1).setNumberFormat('#,##0').setHorizontalAlignment('right'); // 発注金額
+  sheet.getRange(2, 5, numRows, 2).setNumberFormat('yyyy/mm/dd').setHorizontalAlignment('center'); // 発注日・納品日
+  sheet.getRange(2, 7, numRows, 4).setHorizontalAlignment('center'); // 支払日・ステータス3列
+}
+
+/**
+ * 全発注データを取得してJSONオブジェクトとして返す
+ */
+function getOrdersData_() {
+  const { ss, sheet } = getOrInitOrderSheet_();
+  const lastRow = sheet.getLastRow();
+  const items = [];
+
+  if (lastRow >= 2) {
+    const values = sheet.getRange(2, 1, lastRow - 1, CONFIG.HEADERS.length).getValues();
+    for (let i = 0; i < values.length; i++) {
+      const r = values[i];
+      if (r[0] === '' && r[1] === '' && r[2] === '') continue;
+
+      items.push({
+        no: Number(r[0]) || (i + 1),
+        supplier: String(r[1] || ''),
+        content: String(r[2] || ''),
+        amount: r[3] !== '' && r[3] !== null ? Number(String(r[3]).replace(/[^0-9.-]/g, '')) : '',
+        orderDate: formatDateCell_(r[4]),
+        deliveryDate: formatDateCell_(r[5]),
+        paymentDate: String(r[6] || ''),
+        invoiceReceived: String(r[7] || ''),
+        sharedAccounting: String(r[8] || ''),
+        clientInvoiced: String(r[9] || ''),
+        note: String(r[10] || ''),
+      });
+    }
+  }
+
+  return {
+    updatedAt: Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss'),
+    spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${CONFIG.SPREADSHEET_ID}/edit`,
+    items: items,
+  };
+}
+
+/**
+ * ステータス列（請求書受取・経理共有・顧客請求書発行）をワンクリックで更新する
+ */
+function toggleOrderStatus_(payload) {
+  const targetNo = Number(payload.no);
+  const field = String(payload.field || '');
+  const nextVal = String(payload.value !== undefined ? payload.value : '');
+
+  const fieldToCol = {
+    invoiceReceived: 8,  // H列: 請求書受取
+    sharedAccounting: 9, // I列: 経理共有
+    clientInvoiced: 10,  // J列: 顧客請求書発行
+  };
+
+  const colIndex = fieldToCol[field];
+  if (!colIndex) {
+    throw new Error('不正なステータス項目です: ' + field);
+  }
+
+  const { sheet } = getOrInitOrderSheet_();
+  const rowIndex = findRowByNo_(sheet, targetNo);
+  if (!rowIndex) {
+    throw new Error(`No.${targetNo} のデータが見つかりません`);
+  }
+
+  sheet.getRange(rowIndex, colIndex).setValue(nextVal).setHorizontalAlignment('center');
+  return getOrdersData_();
+}
+
+/**
+ * 新規発注データの追加、または既存データの編集保存を行う
+ */
+function saveOrderItem_(item) {
+  const { sheet } = getOrInitOrderSheet_();
+  const lastRow = sheet.getLastRow();
+
+  let targetNo = item.no ? Number(item.no) : null;
+  let targetRow = targetNo ? findRowByNo_(sheet, targetNo) : null;
+
+  // 新規追加の場合は最大No + 1を採番
+  if (!targetRow) {
+    let maxNo = 0;
+    if (lastRow >= 2) {
+      const nos = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+      for (let i = 0; i < nos.length; i++) {
+        const n = Number(nos[i][0]);
+        if (n > maxNo) maxNo = n;
+      }
+    }
+    targetNo = maxNo + 1;
+    targetRow = lastRow + 1;
+  }
+
+  const amountVal = item.amount !== '' && item.amount !== null && item.amount !== undefined
+    ? Number(String(item.amount).replace(/[^0-9.-]/g, ''))
+    : '';
+
+  const rowValues = [
+    targetNo,
+    String(item.supplier || '').trim(),
+    String(item.content || '').trim(),
+    amountVal,
+    String(item.orderDate || '').trim().replace(/-/g, '/'),
+    String(item.deliveryDate || '').trim().replace(/-/g, '/'),
+    String(item.paymentDate || '').trim(),
+    String(item.invoiceReceived !== undefined ? item.invoiceReceived : '×'),
+    String(item.sharedAccounting !== undefined ? item.sharedAccounting : '×'),
+    String(item.clientInvoiced !== undefined ? item.clientInvoiced : '-'),
+    String(item.note || '').trim(),
+  ];
+
+  sheet.getRange(targetRow, 1, 1, CONFIG.HEADERS.length).setValues([rowValues]);
+  formatSheetStyle_(sheet, sheet.getLastRow());
+
+  return getOrdersData_();
+}
+
+/**
+ * 指定された No の行を削除する
+ */
+function deleteOrderItem_(no) {
+  const targetNo = Number(no);
+  const { sheet } = getOrInitOrderSheet_();
+  const rowIndex = findRowByNo_(sheet, targetNo);
+  if (!rowIndex) {
+    throw new Error(`No.${targetNo} のデータが見つかりません`);
+  }
+
+  sheet.deleteRow(rowIndex);
+  return getOrdersData_();
+}
+
+/**
+ * A列（No）から対象行番号（2以上）を検索する
+ */
+function findRowByNo_(sheet, targetNo) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return null;
+  const nos = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < nos.length; i++) {
+    if (Number(nos[i][0]) === targetNo) {
+      return i + 2;
+    }
+  }
+  return null;
+}
+
+/**
+ * 初回セットアップ用（GASエディタから1回だけ実行してください）
+ * スプレッドシートへのアクセス承認と、初期データ7件の投入を行います。
+ */
+function setupInitialSheet() {
+  getOrInitOrderSheet_();
+  Logger.log('初期シートと7件のデータの準備が完了しました。');
+}
+
+/**
+ * 日付セルを "yyyy/MM/dd" 形式の文字列に整形する
+ */
+function formatDateCell_(val) {
+  if (!val) return '';
+  if (val instanceof Date) {
+    return Utilities.formatDate(val, 'Asia/Tokyo', 'yyyy/MM/dd');
+  }
+  return String(val).trim().replace(/-/g, '/');
+}

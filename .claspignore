@@ -1,0 +1,4 @@
+# Git管理用ファイルやREADMEはGASへpushしない（index.htmlはスマホURL表示用にpushする）
+README.md
+.git/**
+.gitignore

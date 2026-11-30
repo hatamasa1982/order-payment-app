@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>発注・支払管理</title>
+  <!-- 読みやすく温かみのある日本語フォント -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================================
+       1. テーマカラー・基本設定（明るく温かみのあるライトテーマ）
+       ========================================================= */
+    :root {
+      --bg-main: #fdfaf4;          /* 全体の背景（アイボリー） */
+      --bg-card: #ffffff;          /* カード・表の背景（白） */
+      --bg-sub: #f5f1e8;           /* テーブルヘッダー・補助背景 */
+      --text-main: #2c3531;        /* メイン文字色 */
+      --text-muted: #6b7570;       /* 補助文字色 */
+      --primary: #2e7d32;          /* メインカラー（グリーン） */
+      --primary-light: #e8f5e9;    /* 薄いグリーン */
+      --accent: #ef6c00;           /* アクセント（オレンジ） */
+      --accent-light: #fff3e0;     /* 薄いオレンジ */
+      --danger: #c62828;           /* 未完了（×）・削除カラー */
+      --danger-light: #ffebee;     /* 薄い赤 */
+      --border: #e4dfd3;           /* 枠線カラー */
+      --shadow: 0 4px 16px rgba(60, 50, 35, 0.06);
+      --radius-lg: 16px;
+      --radius-md: 10px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Noto Sans JP', sans-serif;
+      line-height: 1.5;
+      padding-bottom: 48px;
+    }
+
+    h1, h2, h3 {
+      font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+    }
+
+    /* =========================================================
+       2. ヘッダー＆操作ボタン
+       ========================================================= */
+    header {
+      background: linear-gradient(135deg, #ffffff 0%, #f4fbf4 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+    }
+
+    .header-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .title-area {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+    }
+
+    .title-text h1 {
+      font-size: 1.25rem;
+      color: var(--primary);
+    }
+
+    .meta-info {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .action-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      text-decoration: none;
+      transition: all 0.18s ease;
+      font-family: inherit;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    .btn-primary:hover {
+      background: #d85f00;
+    }
+
+    .btn-green {
+      background: var(--primary-light);
+      color: var(--primary);
+      border-color: #c8e6c9;
+    }
+
+    /* =========================================================
+       3. メインコンテナ＆サマリーカード
+       ========================================================= */
+    .container {
+      max-width: 1280px;
+      margin: 20px auto 0;
+      padding: 0 16px;
+    }
+
+    .status-banner {
+      display: none;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+    .status-banner.info {
+      display: block;
+      background: #e3f2fd;
+      color: #0d47a1;
+      border: 1px solid #bbdefb;
+    }
+    .status-banner.success {
+      display: block;
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #c8e6c9;
+    }
+    .status-banner.error {
+      display: block;
+      background: var(--danger-light);
+      color: var(--danger);
+      border: 1px solid #ffcdd2;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .summary-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .summary-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .summary-val {
+      font-size: 1.55rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .summary-val .unit {
+      font-size: 0.9rem;
+      font-weight: 500;
+      margin-left: 3px;
+    }
+
+    /* =========================================================
+       4. フィルター＆検索バー
+       ========================================================= */
+    .filter-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .tab-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-main);
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      border-color: var(--primary);
+    }
+
+    .filter-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .filter-select, .search-input {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-size: 0.86rem;
+      font-family: inherit;
+    }
+
+    .search-input {
+      min-width: 190px;
+    }
+
+    /* =========================================================
+       5. 発注・支払一覧テーブル＆ワンクリックステータスボタン
+       ========================================================= */
+    .table-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .table-hint {
+      background: var(--accent-light);
+      color: #b25000;
+      padding: 8px 16px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid #f0ece1;
+      vertical-align: middle;
+    }
+
+    th:last-child, td:last-child {
+      border-right: none;
+    }
+
+    th {
+      background: var(--bg-sub);
+      color: var(--text-main);
+      font-weight: 700;
+      white-space: nowrap;
+      text-align: center;
+    }
+
+    tr:hover td {
+      background: #faf8f2;
+    }
+
+    .col-no {
+      text-align: right;
+      font-weight: 700;
+      width: 48px;
+      color: var(--text-muted);
+    }
+
+    .col-supplier {
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .col-content {
+      min-width: 180px;
+    }
+
+    .col-amount {
+      text-align: right;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .col-date {
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .col-status {
+      text-align: center;
+      width: 105px;
+    }
+
+    .col-note {
+      min-width: 120px;
+      color: var(--text-muted);
+      font-size: 0.83rem;
+    }
+
+    .col-actions {
+      text-align: center;
+      white-space: nowrap;
+      width: 90px;
+    }
+
+    /* ワンクリック切替ステータスボタン */
+    .status-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 52px;
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+      user-select: none;
+      font-family: inherit;
+    }
+
+    .status-btn:hover {
+      transform: scale(1.07);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    /* ×（未完了：赤） */
+    .status-ng {
+      background: var(--danger-light);
+      color: var(--danger);
+      border-color: #ef9a9a;
+    }
+
+    /* 〇（完了：緑） */
+    .status-ok {
+      background: var(--primary-light);
+      color: var(--primary);
+      border-color: #a5d6a7;
+    }
+
+    /* -（対象外：グレー） */
+    .status-na {
+      background: #f1f3f4;
+      color: #5f6368;
+      border-color: #dadce0;
+    }
+
+    /* 空欄（未設定：点線） */
+    .status-empty {
+      background: #ffffff;
+      color: #9aa0a6;
+      border: 1px dashed #c4c7c5;
+      font-size: 0.75rem;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 8px;
+      cursor: pointer;
+      font-size: 0.8rem;
+      margin: 0 2px;
+    }
+    .icon-btn:hover {
+      background: var(--bg-sub);
+    }
+
+    /* インライン編集セルのスタイル */
+    td.editable-cell {
+      cursor: pointer;
+      position: relative;
+      transition: background-color 0.15s ease;
+    }
+    td.editable-cell:hover {
+      background-color: #fff8eb !important;
+      outline: 1px dashed #ef6c00;
+      outline-offset: -2px;
+    }
+    td.editable-cell.is-editing {
+      padding: 4px 6px !important;
+      background-color: #fffde7 !important;
+      outline: 2px solid var(--primary);
+      outline-offset: -2px;
+    }
+    .inline-input {
+      width: 100%;
+      min-width: 72px;
+      padding: 6px 8px;
+      border: 1px solid var(--primary);
+      border-radius: 6px;
+      font-size: 0.86rem;
+      font-family: inherit;
+      background: #ffffff;
+      color: var(--text-main);
+      outline: none;
+    }
+    .inline-input.num {
+      text-align: right;
+    }
+    .empty-placeholder {
+      color: #c0bab0;
+      font-size: 0.78rem;
+    }
+
+    /* =========================================================
+       6. 追加・編集・設定モーダル
+       ========================================================= */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 200;
+      place-items: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .modal-backdrop.open {
+      display: grid;
+    }
+    .modal-card {
+      background: var(--bg-card);
+      width: 100%;
+      max-width: 580px;
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    }
+    .modal-card h3 {
+      margin-bottom: 16px;
+      font-size: 1.15rem;
+      color: var(--primary);
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .form-group {
+      margin-bottom: 12px;
+    }
+    .form-group.full {
+      grid-column: 1 / -1;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: var(--text-muted);
+    }
+    .form-input, .form-select {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      background: var(--bg-main);
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* パスワードロック画面（認証前オーバーレイ） */
+    .auth-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(135deg, #fdfaf4 0%, #e8f5e9 100%);
+      z-index: 9999;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .auth-overlay.hidden {
+      display: none;
+    }
+    .auth-card {
+      background: #ffffff;
+      width: 100%;
+      max-width: 400px;
+      border-radius: 20px;
+      padding: 32px 28px;
+      box-shadow: 0 12px 36px rgba(46, 125, 50, 0.12);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+    .auth-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 16px;
+      background: var(--primary-light);
+      color: var(--primary);
+      display: grid;
+      place-items: center;
+      font-size: 28px;
+      margin: 0 auto 14px;
+    }
+    .auth-card h2 {
+      font-size: 1.3rem;
+      color: var(--primary);
+      margin-bottom: 6px;
+    }
+    .auth-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+    .auth-input {
+      width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 1.05rem;
+      text-align: center;
+      letter-spacing: 0.2em;
+      background: var(--bg-main);
+      margin-bottom: 12px;
+      font-family: inherit;
+    }
+    .auth-remember {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+      cursor: pointer;
+    }
+    .auth-error {
+      color: var(--danger);
+      font-size: 0.84rem;
+      font-weight: 700;
+      min-height: 20px;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       パスワードロック画面
+       ========================================================= -->
+  <div id="authOverlay" class="auth-overlay">
+    <form class="auth-card" onsubmit="handleLoginSubmit(event)">
+      <div class="auth-icon">🔒</div>
+      <h2>発注・支払管理</h2>
+      <p class="auth-desc">閲覧・編集するにはパスワードを入力してください</p>
+      <input id="authPasswordInput" type="password" inputmode="numeric" class="auth-input" placeholder="パスワード" autocomplete="current-password" required />
+      <label class="auth-remember">
+        <input id="authRememberCheck" type="checkbox" checked />
+        この端末にログイン状態を記憶する
+      </label>
+      <div id="authErrorMsg" class="auth-error"></div>
+      <button id="authSubmitBtn" type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;">
+        ロックを解除する
+      </button>
+    </form>
+  </div>
+
+  <!-- =========================================================
+       ヘッダー
+       ========================================================= -->
+  <header>
+    <div class="header-inner">
+      <div class="title-area">
+        <div class="logo-badge">📋</div>
+        <div class="title-text">
+          <h1>発注・支払管理</h1>
+          <div class="meta-info" id="syncStatusText">最終同期: 読み込み中...</div>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button class="btn btn-primary" onclick="addInlineNewRow()">
+          ＋ 新規発注を追加
+        </button>
+        <button class="btn" onclick="loadOrdersFromServer(true)">
+          🔄 再読込
+        </button>
+        <a id="sheetLinkBtn" class="btn btn-green" href="https://docs.google.com/spreadsheets/d/1FkrfLQze8q10woYryjC4BN7aNPupwvtTTg42XhIY6ug/edit" target="_blank" rel="noopener noreferrer">
+          📊 スプレッドシート
+        </a>
+        <button class="btn" onclick="openSettingsModal()" title="API設定">
+          ⚙️
+        </button>
+        <button class="btn" onclick="lockApp()" title="ロックしてログアウト">
+          🔒 ロック
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       メインコンテンツ
+       ========================================================= -->
+  <main class="container">
+    <div id="statusBanner" class="status-banner"></div>
+
+    <!-- 1. サマリーカード -->
+    <section class="summary-grid">
+      <div class="summary-card">
+        <div class="summary-label">表示件数 ／ 全登録件数</div>
+        <div class="summary-val">
+          <span id="visibleCount">0</span><span class="unit">件</span>
+          <span style="font-size:0.95rem;color:var(--text-muted);font-weight:500;">/ <span id="totalCount">0</span>件</span>
+        </div>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-label">要対応（× が残っている案件）</div>
+        <div class="summary-val" style="color:var(--danger);">
+          <span id="pendingCount">0</span><span class="unit">件</span>
+        </div>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-label">請求書未受取 ／ 経理未共有</div>
+        <div class="summary-val" style="font-size:1.3rem;">
+          請求書 <span id="unreceivedCount" style="color:var(--danger);">0</span><span class="unit">件</span>
+          ・ 経理 <span id="unsharedCount" style="color:var(--danger);">0</span><span class="unit">件</span>
+        </div>
+      </div>
+
+      <div class="summary-card">
+        <div class="summary-label">表示中の発注金額 合計</div>
+        <div class="summary-val">
+          <span id="totalAmountText">0</span><span class="unit">円</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 絞り込み＆検索バー -->
+    <section class="filter-bar">
+      <div class="tab-group">
+        <button class="tab-btn active" data-tab="all" onclick="setStatusTab('all')">すべて</button>
+        <button class="tab-btn" data-tab="pending" onclick="setStatusTab('pending')">🔴 要対応（× あり）</button>
+        <button class="tab-btn" data-tab="done" onclick="setStatusTab('done')">🟢 完了のみ</button>
+      </div>
+
+      <div class="filter-controls">
+        <select id="supplierFilter" class="filter-select" onchange="renderTable()">
+          <option value="">すべての発注先</option>
+        </select>
+
+        <select id="paymentFilter" class="filter-select" onchange="renderTable()">
+          <option value="">すべての支払日</option>
+        </select>
+
+        <input id="searchInput" type="search" class="search-input" placeholder="🔍 発注先・内容・備考で検索..." oninput="renderTable()" />
+      </div>
+    </section>
+
+    <!-- 3. 発注・支払一覧テーブル -->
+    <section class="table-card">
+      <div class="table-hint">
+        <span>💡 ヒント：<b>表のセルをクリックするとその場で直接編集</b>できます（Enterまたは他をクリックで自動保存）。ステータスはワンクリックで <b>× ➔ 〇 ➔ - ➔ 空欄</b> が切り替わります。</span>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>発注先</th>
+              <th>発注内容</th>
+              <th>発注金額</th>
+              <th>発注日</th>
+              <th>納品日</th>
+              <th>支払日</th>
+              <th>請求書受取</th>
+              <th>経理共有</th>
+              <th>顧客請求書発行</th>
+              <th>備考</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="ordersTableBody">
+            <!-- JavaScriptで描画 -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       新規追加・編集モーダル
+       ========================================================= -->
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3 id="editModalTitle">＋ 新規発注を追加</h3>
+      <input type="hidden" id="itemNoInput" />
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="supplierInput">発注先 *</label>
+          <input id="supplierInput" type="text" class="form-input" list="supplierCandidates" placeholder="例: NPF・エスペリオ" />
+          <datalist id="supplierCandidates"></datalist>
+        </div>
+
+        <div class="form-group">
+          <label for="amountInput">発注金額（円・任意）</label>
+          <input id="amountInput" type="number" class="form-input" placeholder="例: 150000" />
+        </div>
+
+        <div class="form-group full">
+          <label for="contentInput">発注内容</label>
+          <input id="contentInput" type="text" class="form-input" placeholder="例: ハンバーグ6個セット×●" />
+        </div>
+
+        <div class="form-group">
+          <label for="orderDateInput">発注日</label>
+          <input id="orderDateInput" type="date" class="form-input" />
+        </div>
+
+        <div class="form-group">
+          <label for="deliveryDateInput">納品日</label>
+          <input id="deliveryDateInput" type="date" class="form-input" />
+        </div>
+
+        <div class="form-group">
+          <label for="paymentDateInput">支払日</label>
+          <input id="paymentDateInput" type="text" class="form-input" list="paymentCandidates" placeholder="例: 12月末 / 1月末" />
+          <datalist id="paymentCandidates"></datalist>
+        </div>
+
+        <div class="form-group">
+          <label for="invoiceReceivedSelect">請求書受取</label>
+          <select id="invoiceReceivedSelect" class="form-select">
+            <option value="×">×（未受取）</option>
+            <option value="〇">〇（受取済）</option>
+            <option value="-">-（対象外）</option>
+            <option value="">（空欄）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="sharedAccountingSelect">経理共有</label>
+          <select id="sharedAccountingSelect" class="form-select">
+            <option value="×">×（未共有）</option>
+            <option value="〇">〇（共有済）</option>
+            <option value="-">-（対象外）</option>
+            <option value="">（空欄）</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="clientInvoicedSelect">顧客請求書発行</label>
+          <select id="clientInvoicedSelect" class="form-select">
+            <option value="-">-（対象外）</option>
+            <option value="×">×（未発行）</option>
+            <option value="〇">〇（発行済）</option>
+            <option value="">（空欄）</option>
+          </select>
+        </div>
+
+        <div class="form-group full">
+          <label for="noteInput">備考</label>
+          <input id="noteInput" type="text" class="form-input" placeholder="メモ・備考があれば入力" />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" onclick="closeEditModal()">キャンセル</button>
+        <button id="saveItemBtn" class="btn btn-primary" onclick="submitEditForm()">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       API設定モーダル
+       ========================================================= -->
+  <div id="settingsModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>⚙️ GAS WebアプリURL設定</h3>
+      <div class="form-group">
+        <label for="gasUrlInput">GAS ウェブアプリURL</label>
+        <input id="gasUrlInput" type="url" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div id="modalTestResult" style="font-size:0.84rem;margin-bottom:10px;"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="testConnection()">接続テスト</button>
+        <button class="btn" onclick="closeSettingsModal()">閉じる</button>
+        <button class="btn btn-primary" onclick="saveGasUrlSetting()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       JavaScript（データ管理・ワンクリック切替・スプレッドシート通信）
+       ========================================================= -->
+  <script>
+    // デプロイ済みのGAS WebアプリURL
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbyOMb4ChWTBCHAeN0ll4uV86b9ZI3GjJbdmBhvFa7nJgSUROTULVsWyoZRYLEFFgoAp/exec';
+    const STORAGE_KEY_URL = 'order_payment_gas_url';
+    const STORAGE_KEY_CACHE = 'order_payment_cache_v1';
+    const STORAGE_KEY_PASS = 'order_payment_auth_pass';
+
+    // Publicリポジトリ対策として初期データはコード内に保持せず、認証成功後にスプレッドシートから取得する
+    const DEFAULT_ITEMS = [];
+
+    // ステータス切替順序（ワンクリックごとに循環）
+    const STATUS_CYCLE = ['×', '〇', '-', ''];
+
+    let allItems = [];
+    let currentTab = 'all';
+    let sessionPassword = '';
+
+    /**
+     * 画面読み込み時の初期化
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedPass = localStorage.getItem(STORAGE_KEY_PASS);
+      if (savedPass) {
+        sessionPassword = savedPass;
+        // 保存済みパスワードがある場合はキャッシュを即時表示し、裏で認証＋最新同期を行う
+        const cached = localStorage.getItem(STORAGE_KEY_CACHE);
+        if (cached) {
+          try {
+            const parsed = JSON.parse(cached);
+            allItems = Array.isArray(parsed.items) ? parsed.items : [];
+            document.getElementById('syncStatusText').textContent = `最終同期: ${parsed.updatedAt || 'キャッシュ表示中'}`;
+            updateFilterOptions();
+            renderTable();
+            document.getElementById('authOverlay').classList.add('hidden');
+          } catch (e) {
+            allItems = [];
+          }
+        }
+        loadOrdersFromServer(false, true);
+      } else {
+        // パスワード未入力時はロック画面を表示してフォーカス
+        document.getElementById('authPasswordInput').focus();
+      }
+    });
+
+    /**
+     * ログインフォーム送信時の認証処理
+     */
+    async function handleLoginSubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('authPasswordInput');
+      const errEl = document.getElementById('authErrorMsg');
+      const btn = document.getElementById('authSubmitBtn');
+      const pass = input.value.trim();
+
+      if (!pass) return;
+
+      errEl.textContent = '';
+      btn.disabled = true;
+      btn.textContent = '確認中...';
+
+      try {
+        sessionPassword = pass;
+        const data = await requestGasApi('get');
+        if (document.getElementById('authRememberCheck').checked) {
+          localStorage.setItem(STORAGE_KEY_PASS, pass);
+        } else {
+          localStorage.removeItem(STORAGE_KEY_PASS);
+        }
+        applyServerData(data);
+        document.getElementById('authOverlay').classList.add('hidden');
+        input.value = '';
+      } catch (err) {
+        sessionPassword = '';
+        localStorage.removeItem(STORAGE_KEY_PASS);
+        const msg = String(err && err.message ? err.message : err);
+        errEl.textContent = msg.includes('AUTH_ERROR')
+          ? 'パスワードが違います。もう一度ご確認ください。'
+          : '接続エラーが発生しました: ' + msg;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'ロックを解除する';
+      }
+    }
+
+    /**
+     * アプリをロックしてパスワード入力画面に戻る
+     */
+    function lockApp() {
+      sessionPassword = '';
+      allItems = [];
+      localStorage.removeItem(STORAGE_KEY_PASS);
+      localStorage.removeItem(STORAGE_KEY_CACHE);
+      renderTable();
+      document.getElementById('authErrorMsg').textContent = '';
+      document.getElementById('authOverlay').classList.remove('hidden');
+      document.getElementById('authPasswordInput').focus();
+    }
+
+    function getGasUrl() {
+      return localStorage.getItem(STORAGE_KEY_URL) || DEFAULT_GAS_URL;
+    }
+
+    /**
+     * GASバックエンドとのハイブリッド通信関数
+     * - スマホURL（HtmlService内）で開いている場合は google.script.run を使用
+     * - PCローカル・GitHub Pages等から開いている場合は fetch を使用
+     */
+    function requestGasApi(action, payload = {}) {
+      const authPayload = { ...payload, password: sessionPassword };
+      return new Promise((resolve, reject) => {
+        if (window.google && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler(res => {
+              if (res && res.success) resolve(res.data);
+              else reject(new Error((res && res.error) || 'GASエラー'));
+            })
+            .withFailureHandler(err => reject(err))
+            .callGasApi(action, authPayload);
+          return;
+        }
+
+        const url = getGasUrl();
+        const query = `?action=${encodeURIComponent(action)}&payload=${encodeURIComponent(JSON.stringify(authPayload))}`;
+        fetch(url + query, { method: 'GET' })
+          .then(r => r.json())
+          .then(json => {
+            if (json.success) resolve(json.data);
+            else reject(new Error(json.error || 'APIエラー'));
+          })
+          .catch(err => reject(err));
+      });
+    }
+
+    /**
+     * サーバー（スプレッドシート）から最新一覧を取得する
+     */
+    async function loadOrdersFromServer(showBanner = false, isAutoAuth = false) {
+      if (showBanner) {
+        showStatus('スプレッドシートと同期しています...', 'info');
+      }
+      try {
+        const data = await requestGasApi('get');
+        applyServerData(data);
+        if (isAutoAuth) {
+          document.getElementById('authOverlay').classList.add('hidden');
+        }
+        if (showBanner) {
+          showStatus('スプレッドシートの最新データを読み込みました！', 'success', 2500);
+        }
+      } catch (err) {
+        const msg = String(err && err.message ? err.message : err);
+        if (msg.includes('AUTH_ERROR')) {
+          lockApp();
+          document.getElementById('authErrorMsg').textContent = 'パスワードが変更されたか一致しません。再度入力してください。';
+          return;
+        }
+        console.warn('サーバー通信待機中:', err);
+        document.getElementById('syncStatusText').textContent = 'ローカル表示中（スプレッドシート接続待機中）';
+        if (showBanner) {
+          showStatus('スプレッドシートとの通信に失敗しました: ' + msg, 'error');
+        }
+      }
+    }
+
+    /**
+     * サーバーから受け取ったデータを画面とキャッシュに反映する
+     */
+    function applyServerData(data) {
+      if (!data || !Array.isArray(data.items)) return;
+      allItems = data.items;
+      localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify(data));
+      document.getElementById('syncStatusText').textContent = `最終同期: ${data.updatedAt || '-'}`;
+      if (data.spreadsheetUrl) {
+        document.getElementById('sheetLinkBtn').href = data.spreadsheetUrl;
+      }
+      updateFilterOptions();
+      // インライン編集中でなければテーブルを再描画（入力中のフォーカス飛びを防止）
+      if (!document.querySelector('.inline-input')) {
+        renderTable();
+      }
+    }
+
+    /**
+     * 発注先・支払日のプルダウン選択肢と入力候補を更新する
+     */
+    function updateFilterOptions() {
+      const supplierSelect = document.getElementById('supplierFilter');
+      const paymentSelect = document.getElementById('paymentFilter');
+      const curSupplier = supplierSelect.value;
+      const curPayment = paymentSelect.value;
+
+      const suppliers = [...new Set(allItems.map(i => i.supplier).filter(Boolean))];
+      const payments = [...new Set(allItems.map(i => i.paymentDate).filter(Boolean))];
+
+      supplierSelect.innerHTML = '<option value="">すべての発注先</option>' +
+        suppliers.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      paymentSelect.innerHTML = '<option value="">すべての支払日</option>' +
+        payments.map(p => `<option value="${escapeHtml(p)}">支払日: ${escapeHtml(p)}</option>`).join('');
+
+      supplierSelect.value = suppliers.includes(curSupplier) ? curSupplier : '';
+      paymentSelect.value = payments.includes(curPayment) ? curPayment : '';
+
+      // モーダル入力用の候補（datalist）も更新
+      document.getElementById('supplierCandidates').innerHTML =
+        suppliers.map(s => `<option value="${escapeHtml(s)}"></option>`).join('');
+      document.getElementById('paymentCandidates').innerHTML =
+        payments.map(p => `<option value="${escapeHtml(p)}"></option>`).join('');
+    }
+
+    /**
+     * タブ切り替え（すべて / 要対応 / 完了のみ）
+     */
+    function setStatusTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      renderTable();
+    }
+
+    /**
+     * 案件に「×」が1つでも含まれているか判定する
+     */
+    function hasPendingStatus(item) {
+      return item.invoiceReceived === '×' || item.sharedAccounting === '×' || item.clientInvoiced === '×';
+    }
+
+    /**
+     * 一覧テーブルとサマリー数値を描画する
+     */
+    function renderTable() {
+      const supplierVal = document.getElementById('supplierFilter').value;
+      const paymentVal = document.getElementById('paymentFilter').value;
+      const query = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      // 絞り込み
+      const filtered = allItems.filter(item => {
+        const isPending = hasPendingStatus(item);
+        if (currentTab === 'pending' && !isPending) return false;
+        if (currentTab === 'done' && isPending) return false;
+        if (supplierVal && item.supplier !== supplierVal) return false;
+        if (paymentVal && item.paymentDate !== paymentVal) return false;
+        if (query) {
+          const hay = `${item.no} ${item.supplier} ${item.content} ${item.paymentDate} ${item.note}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      // サマリー計算
+      document.getElementById('totalCount').textContent = allItems.length;
+      document.getElementById('visibleCount').textContent = filtered.length;
+      document.getElementById('pendingCount').textContent = allItems.filter(hasPendingStatus).length;
+      document.getElementById('unreceivedCount').textContent = allItems.filter(i => i.invoiceReceived === '×').length;
+      document.getElementById('unsharedCount').textContent = allItems.filter(i => i.sharedAccounting === '×').length;
+
+      const sumAmount = filtered.reduce((acc, i) => acc + (Number(i.amount) || 0), 0);
+      document.getElementById('totalAmountText').textContent = sumAmount.toLocaleString();
+
+      // テーブル行の描画
+      const tbody = document.getElementById('ordersTableBody');
+      tbody.innerHTML = '';
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="12" style="text-align:center;padding:28px;color:var(--text-muted);">条件に一致するデータがありません。</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(item => {
+        const tr = document.createElement('tr');
+        const amountText = item.amount !== '' && item.amount !== null && item.amount !== undefined
+          ? Number(item.amount).toLocaleString() + '円'
+          : '<span class="empty-placeholder">-</span>';
+
+        const supplierHtml = item.supplier ? escapeHtml(item.supplier) : '<span class="empty-placeholder">入力...</span>';
+        const contentHtml = item.content ? escapeHtml(item.content) : '<span class="empty-placeholder">-</span>';
+        const orderDateHtml = item.orderDate ? escapeHtml(item.orderDate) : '<span class="empty-placeholder">-</span>';
+        const deliveryDateHtml = item.deliveryDate ? escapeHtml(item.deliveryDate) : '<span class="empty-placeholder">-</span>';
+        const paymentDateHtml = item.paymentDate ? escapeHtml(item.paymentDate) : '<span class="empty-placeholder">-</span>';
+        const noteHtml = item.note ? escapeHtml(item.note) : '<span class="empty-placeholder">-</span>';
+
+        tr.innerHTML = `
+          <td class="col-no">${item.no}</td>
+          <td class="col-supplier editable-cell" data-no="${item.no}" data-field="supplier" onclick="startInlineEdit(this)">${supplierHtml}</td>
+          <td class="col-content editable-cell" data-no="${item.no}" data-field="content" onclick="startInlineEdit(this)">${contentHtml}</td>
+          <td class="col-amount editable-cell" data-no="${item.no}" data-field="amount" onclick="startInlineEdit(this)">${amountText}</td>
+          <td class="col-date editable-cell" data-no="${item.no}" data-field="orderDate" onclick="startInlineEdit(this)">${orderDateHtml}</td>
+          <td class="col-date editable-cell" data-no="${item.no}" data-field="deliveryDate" onclick="startInlineEdit(this)">${deliveryDateHtml}</td>
+          <td class="col-date editable-cell" data-no="${item.no}" data-field="paymentDate" style="font-weight:700;" onclick="startInlineEdit(this)">${paymentDateHtml}</td>
+          <td class="col-status">${renderStatusButtonHtml(item.no, 'invoiceReceived', item.invoiceReceived)}</td>
+          <td class="col-status">${renderStatusButtonHtml(item.no, 'sharedAccounting', item.sharedAccounting)}</td>
+          <td class="col-status">${renderStatusButtonHtml(item.no, 'clientInvoiced', item.clientInvoiced)}</td>
+          <td class="col-note editable-cell" data-no="${item.no}" data-field="note" onclick="startInlineEdit(this)">${noteHtml}</td>
+          <td class="col-actions">
+            <button class="icon-btn" onclick="openEditModal(${item.no})" title="フォームで編集">✏️</button>
+            <button class="icon-btn" onclick="confirmDeleteItem(${item.no})" title="削除">🗑️</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    /**
+     * セルクリックでその場を入力欄（インライン編集）に切り替える
+     */
+    function startInlineEdit(td) {
+      if (td.classList.contains('is-editing')) return;
+
+      const no = Number(td.dataset.no);
+      const field = td.dataset.field;
+      const item = allItems.find(i => Number(i.no) === no);
+      if (!item) return;
+
+      td.classList.add('is-editing');
+
+      const input = document.createElement('input');
+      input.className = 'inline-input';
+
+      const originalVal = item[field] !== null && item[field] !== undefined ? String(item[field]) : '';
+
+      if (field === 'amount') {
+        input.type = 'number';
+        input.classList.add('num');
+        input.value = originalVal;
+        input.placeholder = '金額';
+      } else if (field === 'orderDate' || field === 'deliveryDate') {
+        input.type = 'date';
+        input.value = toInputDate(originalVal);
+      } else {
+        input.type = 'text';
+        input.value = originalVal;
+        if (field === 'supplier') input.setAttribute('list', 'supplierCandidates');
+        if (field === 'paymentDate') input.setAttribute('list', 'paymentCandidates');
+      }
+
+      td.innerHTML = '';
+      td.appendChild(input);
+      input.focus();
+      if (input.type === 'text') {
+        input.select();
+      }
+
+      let finished = false;
+      const commit = async () => {
+        if (finished) return;
+        finished = true;
+
+        let newVal = input.value;
+        if (field === 'orderDate' || field === 'deliveryDate') {
+          newVal = fromInputDate(newVal);
+        } else if (field === 'amount') {
+          newVal = newVal.trim();
+        } else {
+          newVal = newVal.trim();
+        }
+
+        td.classList.remove('is-editing');
+
+        // 値が変わっていなければ再描画だけして終了
+        if (newVal === originalVal) {
+          renderTable();
+          return;
+        }
+
+        // 1. ローカル即時更新
+        item[field] = newVal;
+        localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({ updatedAt: '保存中...', items: allItems }));
+        document.getElementById('syncStatusText').textContent = 'スプレッドシートへ保存中...';
+        updateFilterOptions();
+        renderTable();
+
+        // 2. スプレッドシートへ自動保存
+        try {
+          const data = await requestGasApi('save', { item: item });
+          applyServerData(data);
+        } catch (err) {
+          console.warn('インライン保存エラー:', err);
+          document.getElementById('syncStatusText').textContent = '保存エラー（再読込をお試しください）';
+        }
+      };
+
+      const cancel = () => {
+        if (finished) return;
+        finished = true;
+        td.classList.remove('is-editing');
+        renderTable();
+      };
+
+      input.addEventListener('blur', commit);
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          input.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          cancel();
+        }
+      });
+    }
+
+    /**
+     * 「＋ 新規発注を追加」ボタン：表に新しい行を直接追加して、発注先セルをすぐ編集状態にする
+     */
+    async function addInlineNewRow() {
+      // 絞り込み中だと追加行が見えなくなるため「すべて」に戻す
+      if (currentTab !== 'all') setStatusTab('all');
+      document.getElementById('supplierFilter').value = '';
+      document.getElementById('paymentFilter').value = '';
+      document.getElementById('searchInput').value = '';
+
+      const maxNo = allItems.reduce((m, i) => Math.max(m, Number(i.no) || 0), 0);
+      const todayStr = fromInputDate(new Date().toISOString().slice(0, 10));
+      const newItem = {
+        no: maxNo + 1,
+        supplier: '',
+        content: '',
+        amount: '',
+        orderDate: todayStr,
+        deliveryDate: '',
+        paymentDate: '',
+        invoiceReceived: '×',
+        sharedAccounting: '×',
+        clientInvoiced: '-',
+        note: '',
+      };
+
+      allItems.push(newItem);
+      localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({ updatedAt: '保存中...', items: allItems }));
+      renderTable();
+
+      // 追加した行の「発注先」セルを自動で編集状態にする
+      const targetCell = document.querySelector(`td.editable-cell[data-no="${newItem.no}"][data-field="supplier"]`);
+      if (targetCell) {
+        targetCell.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        startInlineEdit(targetCell);
+      }
+
+      // 裏でスプレッドシートにも新規行を作成しておく
+      try {
+        const data = await requestGasApi('save', { item: newItem });
+        applyServerData(data);
+      } catch (err) {
+        console.warn('新規行保存エラー:', err);
+      }
+    }
+
+    /**
+     * ワンクリック切替用のステータスボタンHTMLを生成する
+     */
+    function renderStatusButtonHtml(no, field, val) {
+      const v = String(val || '');
+      let cls = 'status-empty';
+      let label = '未設定';
+
+      if (v === '×') {
+        cls = 'status-ng';
+        label = '×';
+      } else if (v === '〇' || v === '○') {
+        cls = 'status-ok';
+        label = '〇';
+      } else if (v === '-') {
+        cls = 'status-na';
+        label = '-';
+      }
+
+      return `<button class="status-btn ${cls}" onclick="cycleStatus(${no}, '${field}')" title="クリックで切替（× ➔ 〇 ➔ - ➔ 空欄）">${label}</button>`;
+    }
+
+    /**
+     * ステータスボタンがクリックされたときに次の状態へ切り替え、スプレッドシートへ保存する
+     */
+    async function cycleStatus(no, field) {
+      const item = allItems.find(i => Number(i.no) === Number(no));
+      if (!item) return;
+
+      const currentVal = item[field] === '○' ? '〇' : String(item[field] || '');
+      const idx = STATUS_CYCLE.indexOf(currentVal);
+      const nextVal = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
+
+      // 1. 画面を0秒で即時更新（Optimistic UI）
+      item[field] = nextVal;
+      localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({
+        updatedAt: 'ローカル更新済',
+        items: allItems,
+      }));
+      renderTable();
+
+      // 2. 裏でスプレッドシートに保存
+      try {
+        const data = await requestGasApi('toggleStatus', { no: no, field: field, value: nextVal });
+        applyServerData(data);
+      } catch (err) {
+        console.warn('ステータス保存エラー:', err);
+      }
+    }
+
+    /**
+     * 新規追加・編集モーダルを開く
+     */
+    function openEditModal(no) {
+      const modal = document.getElementById('editModal');
+      const item = no ? allItems.find(i => Number(i.no) === Number(no)) : null;
+
+      document.getElementById('editModalTitle').textContent = item ? `✏️ No.${item.no} の発注を編集` : '＋ 新規発注を追加';
+      document.getElementById('itemNoInput').value = item ? item.no : '';
+      document.getElementById('supplierInput').value = item ? item.supplier : '';
+      document.getElementById('contentInput').value = item ? item.content : '';
+      document.getElementById('amountInput').value = item && item.amount !== '' ? item.amount : '';
+      document.getElementById('orderDateInput').value = item ? toInputDate(item.orderDate) : toInputDate(new Date().toISOString().slice(0, 10));
+      document.getElementById('deliveryDateInput').value = item ? toInputDate(item.deliveryDate) : '';
+      document.getElementById('paymentDateInput').value = item ? item.paymentDate : '';
+      document.getElementById('invoiceReceivedSelect').value = item ? (item.invoiceReceived === '○' ? '〇' : item.invoiceReceived) : '×';
+      document.getElementById('sharedAccountingSelect').value = item ? (item.sharedAccounting === '○' ? '〇' : item.sharedAccounting) : '×';
+      document.getElementById('clientInvoicedSelect').value = item ? (item.clientInvoiced === '○' ? '〇' : item.clientInvoiced) : '-';
+      document.getElementById('noteInput').value = item ? item.note : '';
+
+      modal.classList.add('open');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    /**
+     * モーダルの内容を保存する
+     */
+    async function submitEditForm() {
+      const supplier = document.getElementById('supplierInput').value.trim();
+      if (!supplier) {
+        alert('「発注先」を入力してください。');
+        return;
+      }
+
+      const noVal = document.getElementById('itemNoInput').value;
+      const newItem = {
+        no: noVal ? Number(noVal) : null,
+        supplier: supplier,
+        content: document.getElementById('contentInput').value.trim(),
+        amount: document.getElementById('amountInput').value.trim(),
+        orderDate: fromInputDate(document.getElementById('orderDateInput').value),
+        deliveryDate: fromInputDate(document.getElementById('deliveryDateInput').value),
+        paymentDate: document.getElementById('paymentDateInput').value.trim(),
+        invoiceReceived: document.getElementById('invoiceReceivedSelect').value,
+        sharedAccounting: document.getElementById('sharedAccountingSelect').value,
+        clientInvoiced: document.getElementById('clientInvoicedSelect').value,
+        note: document.getElementById('noteInput').value.trim(),
+      };
+
+      // 1. ローカル即時反映
+      if (newItem.no) {
+        const idx = allItems.findIndex(i => Number(i.no) === newItem.no);
+        if (idx >= 0) allItems[idx] = newItem;
+      } else {
+        const maxNo = allItems.reduce((m, i) => Math.max(m, Number(i.no) || 0), 0);
+        newItem.no = maxNo + 1;
+        allItems.push(newItem);
+      }
+
+      localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({ updatedAt: 'ローカル更新済', items: allItems }));
+      closeEditModal();
+      updateFilterOptions();
+      renderTable();
+
+      // 2. サーバーへ保存
+      try {
+        const data = await requestGasApi('save', { item: newItem });
+        applyServerData(data);
+        showStatus('スプレッドシートに保存しました！', 'success', 2500);
+      } catch (err) {
+        console.warn('保存エラー:', err);
+      }
+    }
+
+    /**
+     * 行の削除確認と実行
+     */
+    async function confirmDeleteItem(no) {
+      const item = allItems.find(i => Number(i.no) === Number(no));
+      if (!item) return;
+      if (!confirm(`No.${item.no}（${item.supplier} ${item.content}）を削除してもよろしいですか？`)) {
+        return;
+      }
+
+      allItems = allItems.filter(i => Number(i.no) !== Number(no));
+      localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({ updatedAt: 'ローカル更新済', items: allItems }));
+      updateFilterOptions();
+      renderTable();
+
+      try {
+        const data = await requestGasApi('delete', { no: no });
+        applyServerData(data);
+        showStatus(`No.${no} を削除しました。`, 'success', 2500);
+      } catch (err) {
+        console.warn('削除エラー:', err);
+      }
+    }
+
+    /**
+     * "2026/11/30" ⇄ "2026-11-30" 変換ヘルパー
+     */
+    function toInputDate(str) {
+      if (!str) return '';
+      const parts = String(str).replace(/\//g, '-').split('-');
+      if (parts.length !== 3) return '';
+      return `${parts[0]}-${parts[1].padStart(2, '0')}-${parts[2].padStart(2, '0')}`;
+    }
+
+    function fromInputDate(str) {
+      if (!str) return '';
+      return String(str).replace(/-/g, '/');
+    }
+
+    /**
+     * 設定モーダル関連
+     */
+    function openSettingsModal() {
+      document.getElementById('gasUrlInput').value = getGasUrl();
+      document.getElementById('modalTestResult').textContent = '';
+      document.getElementById('settingsModal').classList.add('open');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settingsModal').classList.remove('open');
+    }
+
+    async function testConnection() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      const resEl = document.getElementById('modalTestResult');
+      resEl.style.color = '#0d47a1';
+      resEl.textContent = '接続テスト中...';
+      try {
+        const r = await fetch(`${url}?action=ping`);
+        const j = await r.json();
+        if (j.success) {
+          resEl.style.color = '#1b5e20';
+          resEl.textContent = '✅ 接続成功: ' + (j.data.message || 'OK');
+        } else {
+          throw new Error(j.error || 'エラー');
+        }
+      } catch (err) {
+        resEl.style.color = '#c62828';
+        resEl.textContent = '❌ 接続失敗（GASエディタで初回の実行承認を行ってください）';
+      }
+    }
+
+    function saveGasUrlSetting() {
+      const url = document.getElementById('gasUrlInput').value.trim();
+      if (url) localStorage.setItem(STORAGE_KEY_URL, url);
+      else localStorage.removeItem(STORAGE_KEY_URL);
+      closeSettingsModal();
+      loadOrdersFromServer(true);
+    }
+
+    function showStatus(msg, type = 'info', autoHideMs = 0) {
+      const el = document.getElementById('statusBanner');
+      el.textContent = msg;
+      el.className = `status-banner ${type}`;
+      if (autoHideMs > 0) {
+        setTimeout(() => { el.className = 'status-banner'; }, autoHideMs);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
