@@ -377,27 +377,32 @@
       width: 90px;
     }
 
-    /* ワンクリック切替ステータスボタン */
-    .status-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 52px;
+    /* ドロップダウン型ステータスセレクト */
+    .status-select {
+      display: inline-block;
+      min-width: 74px;
       height: 30px;
-      padding: 0 10px;
+      padding: 0 8px;
       border-radius: 999px;
-      font-size: 0.9rem;
+      font-size: 0.86rem;
       font-weight: 700;
+      text-align: center;
+      text-align-last: center;
       cursor: pointer;
       border: 1px solid transparent;
       transition: all 0.15s ease;
-      user-select: none;
       font-family: inherit;
+      outline: none;
     }
 
-    .status-btn:hover {
-      transform: scale(1.07);
+    .status-select:hover {
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+    }
+
+    .status-select option {
+      background: #ffffff;
+      color: #2c3531;
+      font-weight: 500;
     }
 
     /* ×（未完了：赤） */
@@ -741,7 +746,7 @@
     <!-- 3. 発注・支払一覧テーブル -->
     <section class="table-card">
       <div class="table-hint">
-        <span>💡 ヒント：<b>表のセルをクリックするとその場で直接編集</b>できます（Enterまたは他をクリックで自動保存）。ステータスはワンクリックで <b>× ➔ 〇 ➔ - ➔ 空欄</b> が切り替わります。</span>
+        <span>💡 ヒント：<b>表のセルをクリックするとその場で直接編集</b>できます（Enterまたは他をクリックで自動保存）。ステータスはドロップダウンから選択できます。</span>
       </div>
 
       <div class="table-wrap">
@@ -1324,44 +1329,40 @@
     }
 
     /**
-     * ワンクリック切替用のステータスボタンHTMLを生成する
+     * ドロップダウン形式のステータス選択HTMLを生成する
      */
     function renderStatusButtonHtml(no, field, val) {
-      const v = String(val || '');
+      const v = val === '○' ? '〇' : String(val || '');
       let cls = 'status-empty';
-      let label = '未設定';
 
-      if (v === '×') {
-        cls = 'status-ng';
-        label = '×';
-      } else if (v === '〇' || v === '○') {
-        cls = 'status-ok';
-        label = '〇';
-      } else if (v === '-') {
-        cls = 'status-na';
-        label = '-';
-      }
+      if (v === '×') cls = 'status-ng';
+      else if (v === '〇') cls = 'status-ok';
+      else if (v === '-') cls = 'status-na';
 
-      return `<button class="status-btn ${cls}" onclick="cycleStatus(${no}, '${field}')" title="クリックで切替（× ➔ 〇 ➔ - ➔ 空欄）">${label}</button>`;
+      return `
+        <select class="status-select ${cls}" onchange="changeStatus(${no}, '${field}', this.value)">
+          <option value="×" ${v === '×' ? 'selected' : ''}>×</option>
+          <option value="〇" ${v === '〇' ? 'selected' : ''}>〇</option>
+          <option value="-" ${v === '-' ? 'selected' : ''}>-</option>
+          <option value="" ${v === '' ? 'selected' : ''}>未設定</option>
+        </select>
+      `;
     }
 
     /**
-     * ステータスボタンがクリックされたときに次の状態へ切り替え、スプレッドシートへ保存する
+     * ドロップダウンでステータスが変更されたときにスプレッドシートへ保存する
      */
-    async function cycleStatus(no, field) {
+    async function changeStatus(no, field, nextVal) {
       const item = allItems.find(i => Number(i.no) === Number(no));
       if (!item) return;
 
-      const currentVal = item[field] === '○' ? '〇' : String(item[field] || '');
-      const idx = STATUS_CYCLE.indexOf(currentVal);
-      const nextVal = STATUS_CYCLE[(idx + 1) % STATUS_CYCLE.length];
-
-      // 1. 画面を0秒で即時更新（Optimistic UI）
+      // 1. 画面を即時更新（Optimistic UI）
       item[field] = nextVal;
       localStorage.setItem(STORAGE_KEY_CACHE, JSON.stringify({
-        updatedAt: 'ローカル更新済',
+        updatedAt: '保存中...',
         items: allItems,
       }));
+      document.getElementById('syncStatusText').textContent = 'スプレッドシートへ保存中...';
       renderTable();
 
       // 2. 裏でスプレッドシートに保存
@@ -1370,6 +1371,7 @@
         applyServerData(data);
       } catch (err) {
         console.warn('ステータス保存エラー:', err);
+        document.getElementById('syncStatusText').textContent = '保存エラー（再読込をお試しください）';
       }
     }
 
