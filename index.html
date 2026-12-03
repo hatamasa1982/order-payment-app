@@ -878,8 +878,8 @@
 
       <!-- ファイル添付エリア -->
       <div id="aiDropzone" class="ai-dropzone" onclick="document.getElementById('aiFileInput').click()">
-        <div style="font-size:0.9rem;font-weight:700;color:#3949ab;">📄 PDF・画像を添付（クリックまたはドラッグ＆ドロップ）</div>
-        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">請求書・発注書・見積書・スクリーンショットなどに対応</div>
+        <div style="font-size:0.9rem;font-weight:700;color:#3949ab;">📄 PDF・画像を添付（クリック / ドラッグ＆ドロップ / Ctrl+V 貼り付け）</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">請求書・発注書・見積書・スクショのそのまま貼り付けに対応</div>
         <input id="aiFileInput" type="file" accept="application/pdf,image/*" style="display:none;" onchange="handleAiFileSelect(event)" />
         <div id="aiFilePreview" style="display:none;"></div>
       </div>
@@ -1864,6 +1864,24 @@
         dropzone.classList.remove('dragover');
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
           loadAiFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // スクリーンショット等のクリップボード貼り付け（Ctrl + V）対応
+      document.addEventListener('paste', (e) => {
+        const aiModal = document.getElementById('aiModal');
+        if (!aiModal || !aiModal.classList.contains('open')) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type && items[i].type.startsWith('image/')) {
+            const file = items[i].getAsFile();
+            if (file) {
+              e.preventDefault();
+              loadAiFile(file);
+              break;
+            }
+          }
         }
       });
     })();
