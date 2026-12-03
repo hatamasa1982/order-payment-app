@@ -110,6 +110,11 @@ function handleApiAction_(action, payload) {
     return getOrdersData_();
   }
 
+  // AIによる発注情報解析（スプレッドシート更新は伴わないためロック不要）
+  if (action === 'parseOrderWithAi') {
+    return parseOrderWithAi_(payload);
+  }
+
   // 更新系処理は排他ロックを取得して競合を防止
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -339,4 +344,134 @@ function formatDateCell_(val) {
     return Utilities.formatDate(val, 'Asia/Tokyo', 'yyyy/MM/dd');
   }
   return String(val).trim().replace(/-/g, '/');
+}
+
+/**
+ * Gemini API を使って PDF・画像・自然言語テキストから発注情報を抽出（または修正）する
+ */
+function parseOrderWithAi_(payload) {
+  const apiKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!apiKey) {
+    throw new Error('CONFIG_ERROR: GASのスクリプトプロパティに GEMINI_API_KEY が設定されていません。');
+  }
+
+  const text = String(payload.text || '').trim();
+  const rawFileData = String(payload.fileData || '').trim();
+  const mimeType = String(payload.mimeType || '').trim();
+  const currentDraft = payload.currentDraft || null;
+  const existingSuppliers = Array.isArray(payload.existingSuppliers) ? payload.existingSuppliers.slice(0, 50) : [];
+
+  if (!text && !rawFileData) {
+    throw new Error('入力テキストまたはファイル（PDF・画像）を指定してください。');
+  }
+
+  const todayStr = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd');
+  const systemLines = [
+    'あなたは発注・支払管理アプリのデータ入力アシスタントです。',
+    '提供されたPDF・画像・テキストから発注情報を読み取り、指定されたJSON形式で出力してください。',
+    `今日の日付は ${todayStr}（日本時間）です。「今日」「昨日」「明日」「来月末」などの相対表現はこの日付を基準に解釈してください。`,
+    'ルール:',
+    '- 不明な項目や読み取れない項目は推測で埋めず、空文字 "" にしてください。',
+    '- amount（発注金額）はカンマや円マークを除いた半角数字のみの文字列にしてください（例: "33000"）。',
+    '- orderDate（発注日）と deliveryDate（納品日）は必ず "YYYY-MM-DD" 形式にしてください。',
+    '- paymentDate（支払日）は「12月末」「1月末」「2026/12/31」など、そのまま表記しやすい形式にしてください。',
+    '- aiComment には、読み取ったポイントや「確認してほしい箇所（例：金額が税抜か税込かなど）」を日本語で1〜2文で簡潔に記載してください。',
+  ];
+
+  if (existingSuppliers.length > 0) {
+    systemLines.push(`- 既存の発注先候補: [${existingSuppliers.join(', ')}]（同一と思われる発注先があれば表記をこれらに揃えてください）`);
+  }
+
+  const parts = [{ text: systemLines.join('\n') }];
+
+  // 既存の下書きに対する修正指示がある場合
+  if (currentDraft) {
+    parts.push({
+      text: '現在の抽出データ（下書き）は以下の通りです。ユーザーの指示に従って必要な項目を更新し、最新の全項目をJSONで返してください:\n' +
+        JSON.stringify(currentDraft, null, 2),
+    });
+  }
+
+  // 添付ファイル（PDF・画像）がある場合
+  if (rawFileData && mimeType) {
+    const base64Body = rawFileData.includes(',') ? rawFileData.split(',')[1] : rawFileData;
+    parts.push({
+      inlineData: {
+        mimeType: mimeType,
+        data: base64Body,
+      },
+    });
+  }
+
+  // ユーザーの入力テキスト／修正指示がある場合
+  if (text) {
+    parts.push({
+      text: (currentDraft ? 'ユーザーからの修正指示:\n' : 'ユーザーからの入力情報・補足:\n') + text,
+    });
+  }
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const requestBody = {
+    contents: [{ role: 'user', parts: parts }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          supplier: { type: 'STRING', description: '発注先名' },
+          content: { type: 'STRING', description: '発注内容' },
+          amount: { type: 'STRING', description: '発注金額（半角数字のみ、不明時は空文字）' },
+          orderDate: { type: 'STRING', description: '発注日（YYYY-MM-DD、不明時は空文字）' },
+          deliveryDate: { type: 'STRING', description: '納品日（YYYY-MM-DD、不明時は空文字）' },
+          paymentDate: { type: 'STRING', description: '支払日（例: 12月末、不明時は空文字）' },
+          note: { type: 'STRING', description: '備考・メモ' },
+          aiComment: { type: 'STRING', description: 'ユーザーへの補足コメント' },
+        },
+        required: ['supplier', 'content', 'amount', 'orderDate', 'deliveryDate', 'paymentDate', 'note', 'aiComment'],
+      },
+    },
+  };
+
+  const response = UrlFetchApp.fetch(endpoint, {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(requestBody),
+    muteHttpExceptions: true,
+  });
+
+  const statusCode = response.getResponseCode();
+  const responseText = response.getContentText();
+
+  if (statusCode < 200 || statusCode >= 300) {
+    let errMsg = `Gemini APIエラー (HTTP ${statusCode})`;
+    try {
+      const errJson = JSON.parse(responseText);
+      if (errJson.error && errJson.error.message) {
+        errMsg += `: ${errJson.error.message}`;
+      }
+    } catch (e) {
+      // ignore parse error
+    }
+    throw new Error(errMsg);
+  }
+
+  const resJson = JSON.parse(responseText);
+  const candidateText =
+    resJson.candidates &&
+    resJson.candidates[0] &&
+    resJson.candidates[0].content &&
+    resJson.candidates[0].content.parts &&
+    resJson.candidates[0].content.parts[0] &&
+    resJson.candidates[0].content.parts[0].text;
+
+  if (!candidateText) {
+    throw new Error('AIから有効な応答を取得できませんでした。別の表現やファイルでお試しください。');
+  }
+
+  try {
+    return JSON.parse(candidateText);
+  } catch (e) {
+    throw new Error('AIの応答データの解析に失敗しました: ' + candidateText);
+  }
 }

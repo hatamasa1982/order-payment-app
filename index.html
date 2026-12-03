@@ -329,6 +329,33 @@
       text-align: center;
     }
 
+    th.sortable-th {
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s ease;
+    }
+
+    th.sortable-th:hover {
+      background: #ece7d9;
+    }
+
+    th.sortable-th.is-sorted {
+      background: #e7e2d1;
+    }
+
+    .sort-indicator {
+      display: inline-block;
+      margin-left: 4px;
+      font-size: 0.78em;
+      opacity: 0.4;
+      vertical-align: middle;
+    }
+
+    th.sortable-th.is-sorted .sort-indicator {
+      opacity: 1;
+      font-weight: 700;
+    }
+
     tr:hover td {
       background: #faf8f2;
     }
@@ -553,6 +580,67 @@
       }
     }
 
+    /* AI新規発注モーダル用スタイル */
+    .btn-ai {
+      background: linear-gradient(135deg, #5c6bc0 0%, #3949ab 100%);
+      color: #ffffff;
+      border-color: #3949ab;
+    }
+    .btn-ai:hover {
+      background: linear-gradient(135deg, #4f5eb5 0%, #303f9f 100%);
+    }
+    .ai-dropzone {
+      border: 2px dashed #c5cae9;
+      border-radius: 12px;
+      background: #f8f9fe;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      margin-bottom: 12px;
+    }
+    .ai-dropzone:hover, .ai-dropzone.dragover {
+      border-color: #5c6bc0;
+      background: #eef0fb;
+    }
+    .ai-file-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding: 6px 12px;
+      background: #ffffff;
+      border: 1px solid #c5cae9;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      color: #3949ab;
+    }
+    .ai-result-box {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #f6faf6;
+      border: 1px solid #c8e6c9;
+    }
+    .ai-comment-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #eef0fb;
+      color: #283593;
+      font-size: 0.84rem;
+      margin-bottom: 12px;
+    }
+    .ai-refine-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #c8e6c9;
+    }
+    .ai-refine-row input {
+      flex: 1;
+    }
+
     /* パスワードロック画面（認証前オーバーレイ） */
     .auth-overlay {
       position: fixed;
@@ -667,6 +755,9 @@
         <button class="btn btn-primary" onclick="addInlineNewRow()">
           ＋ 新規発注を追加
         </button>
+        <button class="btn btn-ai" onclick="openAiModal()">
+          ✨ AI新規発注追加
+        </button>
         <button class="btn" onclick="loadOrdersFromServer(true)">
           🔄 再読込
         </button>
@@ -753,17 +844,17 @@
         <table>
           <thead>
             <tr>
-              <th>No</th>
-              <th>発注先</th>
-              <th>発注内容</th>
-              <th>発注金額</th>
-              <th>発注日</th>
-              <th>納品日</th>
-              <th>支払日</th>
-              <th>請求書受取</th>
-              <th>経理共有</th>
-              <th>顧客請求書発行</th>
-              <th>備考</th>
+              <th class="sortable-th" data-sort="no" onclick="toggleSort('no')">No<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="supplier" onclick="toggleSort('supplier')">発注先<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="content" onclick="toggleSort('content')">発注内容<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="amount" onclick="toggleSort('amount')">発注金額<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="orderDate" onclick="toggleSort('orderDate')">発注日<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="deliveryDate" onclick="toggleSort('deliveryDate')">納品日<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="paymentDate" onclick="toggleSort('paymentDate')">支払日<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="invoiceReceived" onclick="toggleSort('invoiceReceived')">請求書受取<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="sharedAccounting" onclick="toggleSort('sharedAccounting')">経理共有<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="clientInvoiced" onclick="toggleSort('clientInvoiced')">顧客請求書発行<span class="sort-indicator">⇅</span></th>
+              <th class="sortable-th" data-sort="note" onclick="toggleSort('note')">備考<span class="sort-indicator">⇅</span></th>
               <th>操作</th>
             </tr>
           </thead>
@@ -774,6 +865,92 @@
       </div>
     </section>
   </main>
+
+  <!-- =========================================================
+       AI新規発注追加モーダル
+       ========================================================= -->
+  <div id="aiModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width: 640px;">
+      <h3>✨ AIで新規発注を追加</h3>
+      <p style="font-size:0.84rem;color:var(--text-muted);margin-bottom:14px;">
+        PDF・画像の添付、または自然な文章で入力すると、AIが発注情報を整理して提示します。内容を確認・修正してからフォームにセットできます。
+      </p>
+
+      <!-- ファイル添付エリア -->
+      <div id="aiDropzone" class="ai-dropzone" onclick="document.getElementById('aiFileInput').click()">
+        <div style="font-size:0.9rem;font-weight:700;color:#3949ab;">📄 PDF・画像を添付（クリックまたはドラッグ＆ドロップ）</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:4px;">請求書・発注書・見積書・スクリーンショットなどに対応</div>
+        <input id="aiFileInput" type="file" accept="application/pdf,image/*" style="display:none;" onchange="handleAiFileSelect(event)" />
+        <div id="aiFilePreview" style="display:none;"></div>
+      </div>
+
+      <!-- 自然言語入力エリア -->
+      <div class="form-group">
+        <label for="aiTextInput">自然言語での入力・補足メモ</label>
+        <textarea id="aiTextInput" class="form-input" rows="3" placeholder="例：今日、〇〇商事にチラシ印刷を33,000円で発注。納品は12/20、支払いは来月末。&#10;（※PDFや画像を添付する場合は、補足指示があれば入力してください）"></textarea>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="aiAnalyzeBtn" class="btn btn-ai" onclick="runAiAnalyze(false)">
+          ✨ AIで読み取る
+        </button>
+      </div>
+
+      <!-- AI解析結果の提示・修正エリア -->
+      <div id="aiResultSection" class="ai-result-box" style="display:none;">
+        <div style="font-weight:700;font-size:0.92rem;color:var(--primary);margin-bottom:8px;">
+          📋 AIの読み取り結果（ここで直接修正もできます）
+        </div>
+        <div id="aiCommentBox" class="ai-comment-box" style="display:none;"></div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="aiResSupplier">発注先</label>
+            <input id="aiResSupplier" type="text" class="form-input" list="supplierCandidates" />
+          </div>
+          <div class="form-group">
+            <label for="aiResAmount">発注金額（円）</label>
+            <input id="aiResAmount" type="number" class="form-input" />
+          </div>
+          <div class="form-group full">
+            <label for="aiResContent">発注内容</label>
+            <input id="aiResContent" type="text" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label for="aiResOrderDate">発注日</label>
+            <input id="aiResOrderDate" type="date" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label for="aiResDeliveryDate">納品日</label>
+            <input id="aiResDeliveryDate" type="date" class="form-input" />
+          </div>
+          <div class="form-group">
+            <label for="aiResPaymentDate">支払日</label>
+            <input id="aiResPaymentDate" type="text" class="form-input" list="paymentCandidates" />
+          </div>
+          <div class="form-group">
+            <label for="aiResNote">備考</label>
+            <input id="aiResNote" type="text" class="form-input" />
+          </div>
+        </div>
+
+        <!-- AIへの追加修正指示エリア -->
+        <div class="ai-refine-row">
+          <input id="aiRefineInput" type="text" class="form-input" placeholder="AIに修正指示（例：納品日は12/25にして、金額は税込で）" />
+          <button id="aiRefineBtn" class="btn" onclick="runAiAnalyze(true)">
+            🔄 AIで再調整
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="btn" onclick="closeAiModal()">閉じる</button>
+        <button id="aiApplyBtn" class="btn btn-primary" style="display:none;" onclick="applyAiDraftToEditModal()">
+          📝 フォームにセットする
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- =========================================================
        新規追加・編集モーダル
@@ -897,6 +1074,8 @@
     let allItems = [];
     let currentTab = 'all';
     let sessionPassword = '';
+    let sortField = null;
+    let sortDirection = null; // 'asc' | 'desc' | null
 
     /**
      * 画面読み込み時の初期化
@@ -1004,6 +1183,22 @@
         }
 
         const url = getGasUrl();
+        // PDFや画像など大きなデータを扱うアクションはPOST（text/plainでCORSプリフライト回避）で送信する
+        if (action === 'parseOrderWithAi') {
+          fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action, payload: authPayload }),
+          })
+            .then(r => r.json())
+            .then(json => {
+              if (json.success) resolve(json.data);
+              else reject(new Error(json.error || 'APIエラー'));
+            })
+            .catch(err => reject(err));
+          return;
+        }
+
         const query = `?action=${encodeURIComponent(action)}&payload=${encodeURIComponent(JSON.stringify(authPayload))}`;
         fetch(url + query, { method: 'GET' })
           .then(r => r.json())
@@ -1109,6 +1304,81 @@
       return item.invoiceReceived === '×' || item.sharedAccounting === '×' || item.clientInvoiced === '×';
     }
 
+    // 並び替え時の型定義（未定義の項目は文字列として比較）
+    const SORT_FIELD_TYPES = {
+      no: 'number',
+      amount: 'number',
+      orderDate: 'date',
+      deliveryDate: 'date',
+      paymentDate: 'date'
+    };
+
+    /**
+     * 見出しクリックで並び替え状態（昇順 → 降順 → 解除）を切り替える
+     */
+    function toggleSort(field) {
+      if (sortField !== field) {
+        sortField = field;
+        sortDirection = 'asc';
+      } else if (sortDirection === 'asc') {
+        sortDirection = 'desc';
+      } else {
+        sortField = null;
+        sortDirection = null;
+      }
+      updateSortHeaders();
+      renderTable();
+    }
+
+    /**
+     * テーブル見出しのソート表示（▲ / ▼ / ⇅）を更新する
+     */
+    function updateSortHeaders() {
+      document.querySelectorAll('th.sortable-th').forEach(th => {
+        const indicator = th.querySelector('.sort-indicator');
+        if (!indicator) return;
+        if (th.dataset.sort === sortField && sortDirection) {
+          th.classList.add('is-sorted');
+          indicator.textContent = sortDirection === 'asc' ? '▲' : '▼';
+        } else {
+          th.classList.remove('is-sorted');
+          indicator.textContent = '⇅';
+        }
+      });
+    }
+
+    /**
+     * 項目タイプに応じて2つのアイテムを比較する（空欄は常に末尾へ）
+     */
+    function compareItems(a, b, field, direction) {
+      const valA = a[field];
+      const valB = b[field];
+      const isEmpty = v => v === null || v === undefined || String(v).trim() === '';
+
+      if (isEmpty(valA) && isEmpty(valB)) return 0;
+      if (isEmpty(valA)) return 1;
+      if (isEmpty(valB)) return -1;
+
+      const type = SORT_FIELD_TYPES[field] || 'string';
+      let cmp = 0;
+
+      if (type === 'number') {
+        cmp = (Number(valA) || 0) - (Number(valB) || 0);
+      } else if (type === 'date') {
+        const timeA = new Date(String(valA).replace(/\//g, '-')).getTime();
+        const timeB = new Date(String(valB).replace(/\//g, '-')).getTime();
+        if (!isNaN(timeA) && !isNaN(timeB)) {
+          cmp = timeA - timeB;
+        } else {
+          cmp = String(valA).localeCompare(String(valB), 'ja');
+        }
+      } else {
+        cmp = String(valA).localeCompare(String(valB), 'ja');
+      }
+
+      return direction === 'asc' ? cmp : -cmp;
+    }
+
     /**
      * 一覧テーブルとサマリー数値を描画する
      */
@@ -1130,6 +1400,11 @@
         }
         return true;
       });
+
+      // 並び替え
+      if (sortField && sortDirection) {
+        filtered.sort((a, b) => compareItems(a, b, sortField, sortDirection));
+      }
 
       // サマリー計算
       document.getElementById('totalCount').textContent = allItems.length;
@@ -1378,22 +1653,24 @@
     /**
      * 新規追加・編集モーダルを開く
      */
-    function openEditModal(no) {
+    function openEditModal(no, aiDraft = null) {
       const modal = document.getElementById('editModal');
       const item = no ? allItems.find(i => Number(i.no) === Number(no)) : null;
 
       document.getElementById('editModalTitle').textContent = item ? `✏️ No.${item.no} の発注を編集` : '＋ 新規発注を追加';
       document.getElementById('itemNoInput').value = item ? item.no : '';
-      document.getElementById('supplierInput').value = item ? item.supplier : '';
-      document.getElementById('contentInput').value = item ? item.content : '';
-      document.getElementById('amountInput').value = item && item.amount !== '' ? item.amount : '';
-      document.getElementById('orderDateInput').value = item ? toInputDate(item.orderDate) : toInputDate(new Date().toISOString().slice(0, 10));
-      document.getElementById('deliveryDateInput').value = item ? toInputDate(item.deliveryDate) : '';
-      document.getElementById('paymentDateInput').value = item ? item.paymentDate : '';
+      document.getElementById('supplierInput').value = item ? item.supplier : (aiDraft ? (aiDraft.supplier || '') : '');
+      document.getElementById('contentInput').value = item ? item.content : (aiDraft ? (aiDraft.content || '') : '');
+      document.getElementById('amountInput').value = item && item.amount !== '' ? item.amount : (aiDraft && aiDraft.amount !== '' ? aiDraft.amount : '');
+      document.getElementById('orderDateInput').value = item
+        ? toInputDate(item.orderDate)
+        : (aiDraft && aiDraft.orderDate ? toInputDate(aiDraft.orderDate) : toInputDate(new Date().toISOString().slice(0, 10)));
+      document.getElementById('deliveryDateInput').value = item ? toInputDate(item.deliveryDate) : (aiDraft ? toInputDate(aiDraft.deliveryDate) : '');
+      document.getElementById('paymentDateInput').value = item ? item.paymentDate : (aiDraft ? (aiDraft.paymentDate || '') : '');
       document.getElementById('invoiceReceivedSelect').value = item ? (item.invoiceReceived === '○' ? '〇' : item.invoiceReceived) : '×';
       document.getElementById('sharedAccountingSelect').value = item ? (item.sharedAccounting === '○' ? '〇' : item.sharedAccounting) : '×';
       document.getElementById('clientInvoicedSelect').value = item ? (item.clientInvoiced === '○' ? '〇' : item.clientInvoiced) : '-';
-      document.getElementById('noteInput').value = item ? item.note : '';
+      document.getElementById('noteInput').value = item ? item.note : (aiDraft ? (aiDraft.note || '') : '');
 
       modal.classList.add('open');
     }
@@ -1547,6 +1824,185 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    /* =========================================================
+       AI新規発注追加モーダル制御
+       ========================================================= */
+    let aiAttachedFile = null; // { name, mimeType, dataUrl }
+
+    function openAiModal() {
+      aiAttachedFile = null;
+      document.getElementById('aiFileInput').value = '';
+      document.getElementById('aiFilePreview').style.display = 'none';
+      document.getElementById('aiFilePreview').innerHTML = '';
+      document.getElementById('aiTextInput').value = '';
+      document.getElementById('aiRefineInput').value = '';
+      document.getElementById('aiResultSection').style.display = 'none';
+      document.getElementById('aiApplyBtn').style.display = 'none';
+      document.getElementById('aiCommentBox').style.display = 'none';
+      document.getElementById('aiModal').classList.add('open');
+    }
+
+    function closeAiModal() {
+      document.getElementById('aiModal').classList.remove('open');
+    }
+
+    // ドラッグ＆ドロップ初期化
+    (function initAiDropzone() {
+      const dropzone = document.getElementById('aiDropzone');
+      if (!dropzone) return;
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('dragover');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          loadAiFile(e.dataTransfer.files[0]);
+        }
+      });
+    })();
+
+    function handleAiFileSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) loadAiFile(file);
+    }
+
+    function loadAiFile(file) {
+      const isPdf = file.type === 'application/pdf';
+      const isImage = file.type.startsWith('image/');
+      if (!isPdf && !isImage) {
+        alert('PDFまたは画像ファイルを選択してください。');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        aiAttachedFile = {
+          name: file.name,
+          mimeType: file.type,
+          dataUrl: reader.result,
+        };
+        const previewEl = document.getElementById('aiFilePreview');
+        previewEl.style.display = 'block';
+        const thumbHtml = isImage
+          ? `<div style="margin-top:8px;"><img src="${reader.result}" style="max-height:110px;border-radius:8px;border:1px solid #c5cae9;" /></div>`
+          : '';
+        previewEl.innerHTML = `
+          <div class="ai-file-badge" onclick="event.stopPropagation()">
+            <span>${isPdf ? '📄' : '🖼️'} ${escapeHtml(file.name)}</span>
+            <button type="button" style="border:none;background:none;cursor:pointer;color:#c62828;font-weight:700;" onclick="clearAiFile(event)">✕</button>
+          </div>
+          ${thumbHtml}
+        `;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearAiFile(event) {
+      if (event) event.stopPropagation();
+      aiAttachedFile = null;
+      document.getElementById('aiFileInput').value = '';
+      document.getElementById('aiFilePreview').style.display = 'none';
+      document.getElementById('aiFilePreview').innerHTML = '';
+    }
+
+    function getCurrentAiDraftFromInputs() {
+      return {
+        supplier: document.getElementById('aiResSupplier').value.trim(),
+        amount: document.getElementById('aiResAmount').value.trim(),
+        content: document.getElementById('aiResContent').value.trim(),
+        orderDate: document.getElementById('aiResOrderDate').value,
+        deliveryDate: document.getElementById('aiResDeliveryDate').value,
+        paymentDate: document.getElementById('aiResPaymentDate').value.trim(),
+        note: document.getElementById('aiResNote').value.trim(),
+      };
+    }
+
+    function renderAiDraftResult(data) {
+      document.getElementById('aiResSupplier').value = data.supplier || '';
+      document.getElementById('aiResAmount').value = data.amount || '';
+      document.getElementById('aiResContent').value = data.content || '';
+      document.getElementById('aiResOrderDate').value = toInputDate(data.orderDate);
+      document.getElementById('aiResDeliveryDate').value = toInputDate(data.deliveryDate);
+      document.getElementById('aiResPaymentDate').value = data.paymentDate || '';
+      document.getElementById('aiResNote').value = data.note || '';
+
+      const commentBox = document.getElementById('aiCommentBox');
+      if (data.aiComment) {
+        commentBox.textContent = '💡 AIメモ: ' + data.aiComment;
+        commentBox.style.display = 'block';
+      } else {
+        commentBox.style.display = 'none';
+      }
+
+      document.getElementById('aiResultSection').style.display = 'block';
+      document.getElementById('aiApplyBtn').style.display = 'inline-flex';
+    }
+
+    async function runAiAnalyze(isRefine) {
+      const analyzeBtn = document.getElementById('aiAnalyzeBtn');
+      const refineBtn = document.getElementById('aiRefineBtn');
+      const textInput = isRefine
+        ? document.getElementById('aiRefineInput').value.trim()
+        : document.getElementById('aiTextInput').value.trim();
+
+      if (isRefine && !textInput) {
+        alert('AIへの修正指示を入力してください（例：納品日は12/25にして）。');
+        return;
+      }
+      if (!isRefine && !textInput && !aiAttachedFile) {
+        alert('PDF・画像を添付するか、文章を入力してください。');
+        return;
+      }
+
+      const activeBtn = isRefine ? refineBtn : analyzeBtn;
+      const originalLabel = activeBtn.textContent;
+      analyzeBtn.disabled = true;
+      refineBtn.disabled = true;
+      activeBtn.textContent = '⏳ 解析中...';
+
+      try {
+        // 既存の発注先候補（重複なし）をAIに渡して表記ゆれを防ぐ
+        const existingSuppliers = Array.from(
+          new Set((allItems || []).map(i => String(i.supplier || '').trim()).filter(Boolean))
+        );
+
+        const payload = {
+          text: textInput,
+          existingSuppliers,
+        };
+        if (!isRefine && aiAttachedFile) {
+          payload.fileData = aiAttachedFile.dataUrl;
+          payload.mimeType = aiAttachedFile.mimeType;
+        }
+        if (isRefine) {
+          payload.currentDraft = getCurrentAiDraftFromInputs();
+        }
+
+        const result = await requestGasApi('parseOrderWithAi', payload);
+        renderAiDraftResult(result);
+        if (isRefine) {
+          document.getElementById('aiRefineInput').value = '';
+        }
+      } catch (err) {
+        alert('AI読み取りエラー: ' + (err && err.message ? err.message : err));
+      } finally {
+        analyzeBtn.disabled = false;
+        refineBtn.disabled = false;
+        activeBtn.textContent = originalLabel;
+      }
+    }
+
+    function applyAiDraftToEditModal() {
+      const draft = getCurrentAiDraftFromInputs();
+      closeAiModal();
+      openEditModal(null, draft);
     }
   </script>
 </body>
