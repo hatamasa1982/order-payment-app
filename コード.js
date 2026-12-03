@@ -336,6 +336,14 @@ function setupInitialSheet() {
 }
 
 /**
+ * 外部通信（Gemini API等）の初回権限承認用テスト関数（GASエディタから1回だけ実行してください）
+ */
+function testExternalAuth() {
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/', { muteHttpExceptions: true });
+  Logger.log('外部通信の承認が完了しました。ステータス: ' + res.getResponseCode());
+}
+
+/**
  * 日付セルを "yyyy/MM/dd" 形式の文字列に整形する
  */
 function formatDateCell_(val) {
